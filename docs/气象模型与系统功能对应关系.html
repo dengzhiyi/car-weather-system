@@ -1,0 +1,990 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>气象模型 × 系统功能 · 输入 / 输出 / 契约对应关系详解</title>
+<style>
+:root{
+  --ink:#16202C; --sub:#4F5A68; --muted:#778391; --line:#E4EAF3;
+  --bg:#F7F9FD; --paper:#FFFFFF;
+  --red:#D22B2B; --red-l:#FCEEEE;
+  --blue:#1F5FD0; --blue-l:#EAF1FF;
+  --green:#0E9F81; --green-l:#E6F7F1;
+  --amber:#CE8312; --amber-l:#FFF4E2;
+  --purple:#7255D6; --purple-l:#F1ECFF;
+  --mono:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;
+  --sans:'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif;
+  --shadow:0 3px 14px rgba(22,32,44,.07);
+  --shadow-lg:0 10px 34px rgba(22,32,44,.10);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:86px}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.8;-webkit-font-smoothing:antialiased}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+code,.mono{font-family:var(--mono);font-size:.9em}
+.wrap{max-width:1400px;margin:0 auto;padding:0 32px}
+
+/* ---------- hero ---------- */
+.hero{position:relative;overflow:hidden;color:#fff;background:linear-gradient(115deg,#16202C 0%,#1B2E48 48%,#1F3E6B 100%)}
+.hero:before{content:'';position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:44px 44px}
+.hero:after{content:'';position:absolute;right:-160px;top:-240px;width:760px;height:760px;border-radius:50%;background:radial-gradient(circle,rgba(31,95,208,.42),rgba(31,95,208,0) 66%)}
+.hero .wrap{position:relative;z-index:1;padding-top:64px;padding-bottom:58px}
+.eyebrow{display:inline-flex;align-items:center;gap:10px;font-size:12px;letter-spacing:.18em;color:#9FB6D8;font-weight:700}
+.eyebrow i{display:block;width:26px;height:2px;background:var(--red)}
+.hero h1{font-size:40px;line-height:1.35;margin:20px 0 14px;letter-spacing:.01em;font-weight:800}
+.hero h1 em{font-style:normal;color:#8DB4FF}
+.hero .lead{max-width:900px;font-size:16px;color:#C6D3E5;margin:0 0 28px;line-height:1.9}
+.hero .lead b{color:#fff}
+.badges{display:flex;flex-wrap:wrap;gap:10px}
+.badge{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:20px;font-size:12.5px;font-weight:700;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(4px)}
+.badge .dot{width:8px;height:8px;border-radius:50%;background:#7CE0C0}
+.badge.b-amber .dot{background:#FFC15E}
+.badge.b-red .dot{background:#FF8A8A}
+.hero-meta{margin-top:30px;padding-top:20px;border-top:1px solid rgba(255,255,255,.14);display:flex;flex-wrap:wrap;gap:30px;font-size:12.5px;color:#93A8C4}
+.hero-meta b{color:#E6EEF9;font-weight:600}
+
+/* ---------- nav ---------- */
+.nav{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);box-shadow:0 2px 12px rgba(22,32,44,.04)}
+.nav .wrap{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;height:56px}
+.nav .wrap::-webkit-scrollbar{display:none}
+.nav .brand{font-weight:800;font-size:13px;color:var(--ink);white-space:nowrap;margin-right:14px;padding-right:16px;border-right:1px solid var(--line)}
+.nav a{white-space:nowrap;font-size:13px;color:var(--sub);padding:6px 11px;border-radius:7px;transition:.18s}
+.nav a:hover{background:var(--blue-l);color:var(--blue);text-decoration:none}
+.nav a.active{background:var(--blue);color:#fff}
+
+/* ---------- layout ---------- */
+.layout{display:grid;grid-template-columns:212px minmax(0,1fr);gap:44px;padding-top:44px;padding-bottom:20px;align-items:start}
+.toc{position:sticky;top:84px;font-size:13px}
+.toc h4{margin:0 0 14px;font-size:11px;letter-spacing:.16em;color:var(--muted);font-weight:700}
+.toc a{display:block;color:var(--sub);padding:7px 12px;border-left:2px solid var(--line);line-height:1.5}
+.toc a:hover{text-decoration:none;color:var(--blue);border-left-color:var(--blue);background:linear-gradient(90deg,var(--blue-l),transparent)}
+.toc a.active{color:var(--blue);font-weight:700;border-left-color:var(--blue);background:linear-gradient(90deg,var(--blue-l),transparent)}
+.toc .tip{margin-top:22px;padding:12px 13px;background:#fff;border:1px solid var(--line);border-radius:10px;font-size:12px;color:var(--muted);line-height:1.7}
+
+section{margin-bottom:56px;scroll-margin-top:84px}
+.sec-head{display:flex;align-items:flex-start;gap:18px;margin-bottom:22px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.sec-num{font-family:var(--mono);font-size:34px;font-weight:800;line-height:1;color:#D6E1F2;letter-spacing:-.04em}
+.sec-head h2{margin:0;font-size:25px;line-height:1.35;font-weight:800}
+.sec-head p{margin:6px 0 0;color:var(--muted);font-size:13.5px;line-height:1.7}
+h3{font-size:17px;margin:30px 0 12px;font-weight:800;display:flex;align-items:center;gap:10px}
+h3:before{content:'';width:4px;height:17px;border-radius:2px;background:var(--blue)}
+h3.g:before{background:var(--green)} h3.r:before{background:var(--red)}
+h3.a:before{background:var(--amber)} h3.p:before{background:var(--purple)}
+h4{font-size:14.5px;margin:22px 0 8px;font-weight:800;color:var(--sub)}
+p{margin:0 0 14px}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+
+.card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:22px 24px;box-shadow:var(--shadow);margin-bottom:18px}
+.card.tight{padding:16px 20px}
+.card.flat{box-shadow:none}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 20px;box-shadow:var(--shadow)}
+.kpi .n{font-family:var(--mono);font-size:26px;font-weight:800;color:var(--blue);line-height:1.2}
+.kpi .n.red{color:var(--red)} .kpi .n.green{color:var(--green)} .kpi .n.purple{color:var(--purple)}
+.kpi .t{font-size:12.5px;color:var(--muted);margin-top:4px}
+
+.note{border-radius:12px;padding:16px 20px;margin:16px 0;font-size:14px;line-height:1.85;border:1px solid transparent}
+.note.info{background:var(--blue-l);border-color:#D3E1FF;color:#234A94}
+.note.warn{background:var(--amber-l);border-color:#F2DCB6;color:#8A5B0C}
+.note.alert{background:var(--red-l);border-color:#F3D3D6;color:#9B2727}
+.note.ok{background:var(--green-l);border-color:#C9EDE1;color:#0B6E5B}
+.note b{font-weight:800}
+.note .lbl{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.1em;padding:2px 9px;border-radius:5px;background:rgba(255,255,255,.66);margin-right:10px}
+
+/* status tags */
+.tag{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:800;padding:2px 9px;border-radius:6px;white-space:nowrap;line-height:1.7}
+.tag.done{background:var(--green-l);color:#0B6E5B}
+.tag.plan{background:var(--purple-l);color:#5A3FC0}
+.tag.gap{background:var(--amber-l);color:#8A5B0C}
+.tag.grey{background:#EFF2F7;color:var(--sub)}
+.tag.red{background:var(--red-l);color:var(--red)}
+.tag.blue{background:var(--blue-l);color:var(--blue)}
+
+/* tables */
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:var(--shadow);margin-bottom:18px}
+table{border-collapse:collapse;width:100%;font-size:13.2px;min-width:620px}
+thead th{background:#1C2A3B;color:#fff;text-align:left;font-weight:700;padding:11px 14px;white-space:nowrap;font-size:12.5px;letter-spacing:.02em}
+tbody td{padding:10px 14px;border-top:1px solid #EDF1F7;vertical-align:top;line-height:1.7}
+tbody tr:nth-child(even){background:#FAFCFF}
+tbody tr:hover{background:var(--blue-l)}
+td.f{font-family:var(--mono);font-size:12.4px;color:#16479E;white-space:nowrap;font-weight:600}
+td.u{font-family:var(--mono);font-size:12.2px;color:var(--sub);white-space:nowrap}
+td.r{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap}
+td strong{font-weight:800}
+table.compact tbody td{padding:8px 12px}
+caption{caption-side:bottom;text-align:left;padding:10px 14px;font-size:12px;color:var(--muted);background:#FBFDFF;border-top:1px solid var(--line)}
+
+/* code */
+pre{background:#101A2B;color:#DCE6F5;border-radius:12px;padding:18px 22px;overflow-x:auto;font-family:var(--mono);font-size:12.6px;line-height:1.85;margin:14px 0;border:1px solid #22314A;box-shadow:var(--shadow)}
+pre .k{color:#8DB4FF} pre .s{color:#8FE3B8} pre .n{color:#F5C07A} pre .c{color:#6C7F98} pre .p{color:#C6A9FF} pre .hl{color:#8FE3B8;font-weight:700}
+.inline-code{background:#EEF3FC;color:#16479E;border:1px solid #DCE7FA;border-radius:5px;padding:1px 6px;font-family:var(--mono);font-size:.88em}
+
+/* chain diagram */
+.chain{display:flex;flex-direction:column;gap:0;margin:6px 0 20px}
+.layer{display:grid;grid-template-columns:168px minmax(0,1fr);gap:16px;align-items:stretch}
+.layer .rail{border-radius:11px;padding:14px 16px;color:#fff;display:flex;flex-direction:column;justify-content:center;box-shadow:var(--shadow)}
+.layer .rail b{font-size:16px;font-weight:800}
+.layer .rail span{font-family:var(--mono);font-size:11px;opacity:.78;letter-spacing:.06em;margin-top:2px}
+.layer .body{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 18px;display:flex;align-items:center;justify-content:space-between;gap:14px;box-shadow:var(--shadow);min-height:70px;flex-wrap:wrap}
+.layer .body .items{display:flex;flex-wrap:wrap;gap:7px}
+.chip{display:inline-block;font-size:11.5px;padding:3px 10px;border-radius:7px;background:#F1F4F9;color:var(--sub);border:1px solid var(--line);white-space:nowrap}
+.chip.mono{font-family:var(--mono);font-size:11px}
+.chip.b{background:var(--blue-l);color:#16479E;border-color:#D3E1FF}
+.chip.g{background:var(--green-l);color:#0B6E5B;border-color:#C9EDE1}
+.chip.r{background:var(--red-l);color:var(--red);border-color:#F3D3D6}
+.chip.p{background:var(--purple-l);color:#5A3FC0;border-color:#DFD5F9}
+.chip.a{background:var(--amber-l);color:#8A5B0C;border-color:#F2DCB6}
+.arrowdown{height:26px;display:flex;align-items:center;justify-content:center;color:var(--blue);font-size:16px;position:relative}
+.arrowdown:before{content:'';position:absolute;top:0;bottom:0;width:2px;background:linear-gradient(#D3E1FF,var(--blue))}
+
+/* flow steps */
+.steps{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin:18px 0}
+.step{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 10px;position:relative;box-shadow:var(--shadow)}
+.step .no{font-family:var(--mono);font-size:10px;font-weight:800;color:var(--blue);letter-spacing:.06em}
+.step b{display:block;font-size:12.5px;margin:5px 0 4px;line-height:1.5}
+.step span{font-size:11px;color:var(--muted);line-height:1.6;display:block}
+.step:after{content:'›';position:absolute;right:-10px;top:50%;transform:translateY(-50%);color:var(--blue);font-size:20px;font-weight:800;z-index:2}
+.step:last-child:after{display:none}
+
+/* misc */
+ul.clean{margin:8px 0 14px;padding-left:20px}
+ul.clean li{margin-bottom:7px;line-height:1.8}
+.kv{display:grid;grid-template-columns:150px 1fr;gap:8px 16px;font-size:13.5px;margin:10px 0}
+.kv dt{font-weight:800;color:var(--sub)}
+.kv dd{margin:0;color:var(--ink)}
+.formula{background:#0F1B2E;color:#C9DCF7;border-radius:10px;padding:14px 18px;font-family:var(--mono);font-size:13px;line-height:1.9;margin:12px 0;overflow-x:auto}
+.formula .hl{color:#8FE3B8}
+details{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 18px;margin:14px 0}
+summary{cursor:pointer;font-weight:700;font-size:13.5px;color:var(--blue)}
+details[open] summary{margin-bottom:10px}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.box{border-radius:12px;padding:18px 20px;border:1px solid var(--line);background:#fff}
+.box h4{margin:0 0 10px;font-size:14px}
+.box.ok{border-top:3px solid var(--green)}
+.box.plan{border-top:3px solid var(--purple)}
+.box ul{margin:0;padding-left:18px;font-size:13.2px}
+.box li{margin-bottom:8px;line-height:1.75}
+
+footer{background:#16202C;color:#9FB0C6;margin-top:40px;padding:36px 0 30px;font-size:12.5px}
+footer .wrap{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}
+footer b{color:#fff}
+footer .src{line-height:1.9}
+.totop{position:fixed;right:24px;bottom:24px;width:42px;height:42px;border-radius:50%;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow-lg);font-size:18px;opacity:0;pointer-events:none;transition:.2s;z-index:30}
+.totop.show{opacity:1;pointer-events:auto}
+
+@media(max-width:1080px){
+  .layout{grid-template-columns:1fr;gap:0}
+  .toc{display:none}
+  .steps{grid-template-columns:repeat(4,1fr)}
+  .step:after{display:none}
+}
+@media(max-width:760px){
+  .wrap{padding:0 18px}
+  .hero h1{font-size:28px}
+  .hero .wrap{padding-top:44px;padding-bottom:42px}
+  .grid2,.grid3,.split{grid-template-columns:1fr}
+  .sec-head h2{font-size:21px}
+  .layer{grid-template-columns:1fr}
+  .layer .rail{padding:10px 14px}
+  .steps{grid-template-columns:1fr 1fr}
+  .kv{grid-template-columns:1fr}
+}
+@media print{
+  .nav,.toc,.totop{display:none}
+  .layout{display:block;padding-top:10px}
+  body{background:#fff;font-size:12px}
+  .card,.tw,.kpi{box-shadow:none;break-inside:avoid}
+  section{break-inside:avoid}
+  .hero{background:#16202C!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <div class="wrap">
+    <div class="eyebrow"><i></i>车载气象监测系统 · 技术说明 / MODEL × SYSTEM</div>
+    <h1>气象模型的输入、输出、契约<br>与<em>系统功能</em>如何对应</h1>
+    <p class="lead">一句话概括：<b>系统供数、模型算结论、页面只呈现</b>。模型是一个无 IO 的纯函数引擎，输入由适配层按契约归一化后统一供给，输出为结构化 JSON，直接驱动山洪、露营、钓鱼等功能页面。本文把这条链路逐层拆开，并把<b>设计口径（PPT / 前端现状）</b>与<b>模型仓实际实现</b>分别标注，避免把规划态当作已落地。</p>
+    <div class="badges">
+      <span class="badge"><span class="dot"></span>契约 schemaVersion 1.0.0 · 双仓逐字镜像</span>
+      <span class="badge"><span class="dot"></span>输入边界已接通：readDecisionSeries / toModelRow</span>
+      <span class="badge b-amber"><span class="dot"></span>页面尚未消费模型结果</span>
+      <span class="badge b-red"><span class="dot"></span>WASM 核心与 decisionsAt 为规划态</span>
+    </div>
+    <div class="hero-meta">
+      <span>资料基准 · <b>car_weather_model</b>（Python 参考实现）</span>
+      <span>系统基准 · <b>car-weather-system</b>（Vite MPA 原型）</span>
+      <span>演示文稿 · <b>车载气象监测系统-trae-1111.pptx</b>（10 页）</span>
+      <span>整理日期 · <b>2026-11-11</b></span>
+    </div>
+  </div>
+</div>
+
+<div class="nav"><div class="wrap">
+  <span class="brand">对应关系详解</span>
+  <a href="#s0">00 导读</a>
+  <a href="#s1">01 全景数据链</a>
+  <a href="#s2">02 输入</a>
+  <a href="#s3">03 推理引擎</a>
+  <a href="#s3b">04 模型本体</a>
+  <a href="#s4">05 输出</a>
+  <a href="#s5">06 契约</a>
+  <a href="#s6">07 功能对应</a>
+  <a href="#s7">08 落地状态与差异</a>
+  <a href="#s8">09 附录</a>
+</div></div>
+
+<div class="wrap layout">
+
+<aside class="toc">
+  <h4>本 文 目 录</h4>
+  <a href="#s0">00 导读与阅读约定</a>
+  <a href="#s1">01 全景 · 一条数据链</a>
+  <a href="#s2">02 输入 · 三类供数</a>
+  <a href="#s3">03 推理 · 两阶段引擎</a>
+  <a href="#s3b">04 模型本体 · 组成与来源</a>
+  <a href="#s4">05 输出 · 结构化 JSON</a>
+  <a href="#s5">06 契约 · 字段锁定</a>
+  <a href="#s6">07 与系统功能对应</a>
+  <a href="#s7">08 现状与口径差异</a>
+  <a href="#s8">09 附录 · 文件与术语</a>
+  <div class="tip"><b>三种标记</b><br>
+    <span class="tag done">已落地</span> 代码可查<br>
+    <span class="tag plan">规划态</span> PPT / 路线图<br>
+    <span class="tag gap">口径差异</span> 两侧不一致，需映射</div>
+</aside>
+
+<main>
+
+<!-- ========== 00 ========== -->
+<section id="s0">
+  <div class="sec-head">
+    <div class="sec-num">00</div>
+    <div><h2>导读与阅读约定</h2><p>先明确一个容易混淆的事实：这套系统里同时存在「运行中的 UI 原型」和「待接入的决策模型」两条线。</p></div>
+  </div>
+
+  <div class="grid3">
+    <div class="kpi"><div class="n">16</div><div class="t">逐时气象字段 · 契约锁定</div></div>
+    <div class="kpi"><div class="n green">8</div><div class="t">传感器日志列 · 含 QC 量程</div></div>
+    <div class="kpi"><div class="n purple">3</div><div class="t">类结论 · 山洪 / 露营 / 钓鱼</div></div>
+  </div>
+
+  <div class="note info" style="margin-top:20px">
+    <span class="lbl">核心判断</span><b>模型不取数、不触网、不写 DOM。</b>系统侧的 <code class="inline-code">adapters</code> 负责把外部数据归一化成契约字段，<code class="inline-code">api</code> 负责组合与降级，<code class="inline-code">pages</code> 只做渲染；模型层只接收契约行、返回 JSON。因此「输入 / 输出 / 契约」本质是<b>两侧之间唯一的接缝</b>，页面功能则是这条接缝下游的消费者。
+  </div>
+
+  <div class="note warn">
+    <span class="lbl">重要前提</span>系统仓 README 明确写着：<b>「当前只完成输入契约与数据准备，页面尚未消费模型结果」</b>。第 7 章的「模型输出」多数来自 PPT 的功能设计（规划态），当前页面实际仍由 <code class="inline-code">domain/*</code> 纯函数与 <code class="inline-code">data/mock.js</code> 快照驱动。文中凡涉及规划态均以 <span class="tag plan">规划态</span> 标出，第 8 章专门列出两侧口径差异。
+  </div>
+
+  <div class="card">
+    <h4>本文回答的五个问题</h4>
+    <ul class="clean">
+      <li><b>输入是什么</b> —— 三类供数分别有哪些字段、单位、量程，谁来生成，如何流入模型（第 2 章）。</li>
+      <li><b>模型本体是什么</b> —— 由哪些模块组成、算法移植自哪些开源实现与公开公式、许可证如何取舍、精度与性能如何验证（第 4 章）。</li>
+      <li><b>输出是什么</b> —— JSON 的顶层结构与三类结论字段，两阶段同构与 <code class="inline-code">correct</code> 的附加字段（第 5 章）。</li>
+      <li><b>契约锁什么</b> —— 谁是机读真源、镜像在哪、三道防漂移校验、以及「缺字段直接报错」这类硬边界（第 6 章）。</li>
+      <li><b>怎么对应功能</b> —— 五个页面各自消费哪些模型字段、触发哪个阶段，以及从原始字段到页面元素的端到端链路（第 7 章）。</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ========== 01 ========== -->
+<section id="s1">
+  <div class="sec-head">
+    <div class="sec-num">01</div>
+    <div><h2>全景 · 一条数据链，五层职责</h2><p>模型位于第 3 层。它上游只认契约字段，下游只吐 JSON，不关心数据从哪来、页面怎么画。</p></div>
+  </div>
+
+  <div class="chain">
+    <div class="layer">
+      <div class="rail" style="background:linear-gradient(135deg,#D22B2B,#A51F1F)"><b>数据源</b><span>DATA</span></div>
+      <div class="body"><div class="items">
+        <span class="chip r">Open-Meteo 16 项逐时</span><span class="chip r">5 路驻车传感</span><span class="chip r">场景参数 / 高程</span><span class="chip">ERA5 近 365 天降水</span>
+      </div><span class="tag done">已落地（天气）· 传感为 mock</span></div>
+    </div>
+    <div class="arrowdown">▼</div>
+    <div class="layer">
+      <div class="rail" style="background:linear-gradient(135deg,#CE8312,#A56A0C)"><b>适配层</b><span>adapters</span></div>
+      <div class="body"><div class="items">
+        <span class="chip a mono">Weather.readDecisionSeries</span><span class="chip a mono">Sensor.toModelRow</span><span class="chip a">单位归一 / UTC</span><span class="chip a">缺字段抛错</span>
+      </div><span class="tag done">已落地 · 页面暂未调用</span></div>
+    </div>
+    <div class="arrowdown">▼</div>
+    <div class="layer">
+      <div class="rail" style="background:linear-gradient(135deg,#1F5FD0,#1649A6)"><b>模型层</b><span>WASM / PURE FN</span></div>
+      <div class="body"><div class="items">
+        <span class="chip b mono">predict 出发前</span><span class="chip b mono">correct 抵达后</span><span class="chip b">UTCI / Solunar / SCS-CN</span><span class="chip b">无 IO · 可离线</span>
+      </div><span class="tag plan">规划态 · 现为 Python 参考实现</span></div>
+    </div>
+    <div class="arrowdown">▼</div>
+    <div class="layer">
+      <div class="rail" style="background:linear-gradient(135deg,#7255D6,#573DB4)"><b>接口层</b><span>api</span></div>
+      <div class="body"><div class="items">
+        <span class="chip p mono">getDashboard</span><span class="chip p mono">planDestination</span><span class="chip p mono">getFloodStatus</span><span class="chip p mono">getFishingWindow</span><span class="chip p mono">setRainAssist</span>
+      </div><span class="tag gap">decisionsAt 组合为规划态</span></div>
+    </div>
+    <div class="arrowdown">▼</div>
+    <div class="layer">
+      <div class="rail" style="background:linear-gradient(135deg,#0E9F81,#0A7A63)"><b>页面层</b><span>pages</span></div>
+      <div class="body"><div class="items">
+        <span class="chip g">看板</span><span class="chip g">高速暴雨辅助</span><span class="chip g">露营助手</span><span class="chip g">山洪预警</span><span class="chip g">钓鱼窗口</span>
+      </div><span class="tag done">5 页已实现 · 结论由 domain 现算</span></div>
+    </div>
+  </div>
+
+  <h3>责任边界：谁做什么</h3>
+  <div class="tw"><table>
+    <thead><tr><th style="width:150px">层</th><th style="width:230px">职责</th><th>明确不做的事</th></tr></thead>
+    <tbody>
+      <tr><td><strong>adapters</strong></td><td>外部数据隔离、字段归一化、缓存与降级</td><td>不做业务判断、不比较阈值、不产出「结论型」字段</td></tr>
+      <tr><td><strong>data/mock.js</strong></td><td>唯一 mock 原始读数来源</td><td>只存原始读数，不存结论</td></tr>
+      <tr><td><strong>domain</strong></td><td>纯函数业务规则（雨量→车速、山洪双规则、钓鱼评分）</td><td>不碰 DOM / 网络 / localStorage，阈值由调用方传入</td></tr>
+      <tr><td><strong>api</strong></td><td>组合 adapters 取数、调用 domain 计算、模拟时延</td><td>不写业务阈值；接后端时保持返回结构不变</td></tr>
+      <tr><td><strong>pages</strong></td><td>视图渲染</td><td>不写阈值、不直接 fetch</td></tr>
+      <tr><td><strong>模型层</strong></td><td>契约行 → 三类结论 + actions</td><td>不访问网络、不读文件、不做文案二次加工</td></tr>
+    </tbody>
+    <caption>单向依赖：adapters → api → domain → view。契约位于这条链的最上游，是跨仓唯一的机读真源。</caption>
+  </table></div>
+
+  <div class="note ok"><span class="lbl">为什么这样分层</span>接入真实数据源时只改 <code class="inline-code">adapters</code>，接模型时只需新增 <code class="inline-code">decisionsAt</code> 组合函数，页面与规则层不用重写。这也是 PPT 第 5 页所说「一条数据链，三种页面消费」的工程含义。</div>
+</section>
+
+<!-- ========== 02 ========== -->
+<section id="s2">
+  <div class="sec-head">
+    <div class="sec-num">02</div>
+    <div><h2>输入 · 三类供数，字段由契约锁定</h2><p>模型只接受三类输入：气象序列、车辆传感、场景参数。全部由系统统一供数，模型侧不做 IO。</p></div>
+  </div>
+
+  <div class="tw"><table class="compact">
+    <thead><tr><th style="width:130px">类别</th><th style="width:190px">系统侧产生位置</th><th>规模与窗口</th><th style="width:120px">状态</th></tr></thead>
+    <tbody>
+      <tr><td><strong>① 气象序列</strong></td><td class="f">Weather.readDecisionSeries</td><td>16 个逐时字段 / 过去 1 天 + 未来 3 天 / UTC / 原始单位</td><td><span class="tag done">已落地</span></td></tr>
+      <tr><td><strong>② 车辆传感</strong></td><td class="f">Sensor.toModelRow</td><td>8 列驻车日志 / 5 路传感 / 5 分钟预热 / 量程 QC</td><td><span class="tag done">映射已落地</span> <span class="tag grey">真实数据待插件</span></td></tr>
+      <tr><td><strong>③ 场景参数</strong></td><td class="f">site.js / Amap / elevation</td><td>经纬度、海拔、坡度、ETA、停留时长、临界雨量阈值</td><td><span class="tag done">坐标已落地</span> <span class="tag gap">坡度 / 阈值口径待统一</span></td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>2.1 气象序列 · 16 个逐时字段</h3>
+  <p>请求窗口 <code class="inline-code">past_days=1</code> + <code class="inline-code">forecast_days=3</code>、<code class="inline-code">cellSelection=nearest</code>、<code class="inline-code">wind_speed_unit=ms</code>。下表「主要去向」按模型 README 的算法说明归纳，指该字段参与哪个结论的计算。</p>
+  <div class="tw"><table>
+    <thead><tr><th style="width:44px">#</th><th style="width:238px">契约字段名</th><th style="width:92px">单位</th><th style="width:130px">合理区间</th><th>主要去向</th></tr></thead>
+    <tbody>
+      <tr><td class="r">01</td><td class="f">temperature_2m</td><td class="u">°C</td><td class="r">-60 ~ 60</td><td>UTCI 干球温度；露营体感；钓鱼水温一阶滞后</td></tr>
+      <tr><td class="r">02</td><td class="f">relative_humidity_2m</td><td class="u">%</td><td class="r">0 ~ 100</td><td>UTCI 水汽压；露营露点差 / 结露；能见度兜底</td></tr>
+      <tr><td class="r">03</td><td class="f">dew_point_2m</td><td class="u">°C</td><td class="r">-90 ~ 60</td><td>露营结露判断（0.12 权重项）</td></tr>
+      <tr><td class="r">04</td><td class="f">precipitation</td><td class="u">mm</td><td class="r">0 ~ 500</td><td><b>山洪</b> 1/3/6/24h 多窗口雨量；露营降水项；钓鱼天气项</td></tr>
+      <tr><td class="r">05</td><td class="f">precipitation_probability</td><td class="u">%</td><td class="r">0 ~ 100</td><td>露营硬否决（与 CAPE 联合）；钓鱼；看板临近降水提示</td></tr>
+      <tr><td class="r">06</td><td class="f">pressure_msl</td><td class="u">hPa</td><td class="r">800 ~ 1100</td><td><b>钓鱼</b> 24h 气压变化 Δp；气压趋势展示</td></tr>
+      <tr><td class="r">07</td><td class="f">surface_pressure</td><td class="u">hPa</td><td class="r">500 ~ 1100</td><td>UTCI 水汽压；大气质量气压订正</td></tr>
+      <tr><td class="r">08</td><td class="f">wind_speed_10m</td><td class="u">m/s</td><td class="r">0 ~ 120</td><td>UTCI 风速；露营风惩罚；钓鱼风况；行车四指标</td></tr>
+      <tr><td class="r">09</td><td class="f">wind_gusts_10m</td><td class="u">m/s</td><td class="r">0 ~ 150</td><td>露营硬否决（≥15 m/s）；钓鱼窗口否决（≥17 m/s）</td></tr>
+      <tr><td class="r">10</td><td class="f">wind_direction_10m</td><td class="u">°</td><td class="r">0 ~ 360</td><td>风向八方位展示；看板行车环境</td></tr>
+      <tr><td class="r">11</td><td class="f">cloud_cover</td><td class="u">%</td><td class="r">0 ~ 100</td><td>Tmrt 近似；钓鱼云量项；天气现象判定</td></tr>
+      <tr><td class="r">12</td><td class="f">shortwave_radiation</td><td class="u">W/m²</td><td class="r">0 ~ 1500</td><td>UTCI 平均辐射温度经验近似 <code class="inline-code">Tmrt ≈ Ta + 0.02·G</code></td></tr>
+      <tr><td class="r">13</td><td class="f">uv_index</td><td class="u">1</td><td class="r">0 ~ 20</td><td>露营评分（0.08 权重）</td></tr>
+      <tr><td class="r">14</td><td class="f">cape</td><td class="u">J/kg</td><td class="r">0 ~ 10000</td><td>露营硬否决（≥1000 且降水概率 ≥60%）</td></tr>
+      <tr><td class="r">15</td><td class="f">soil_moisture_0_to_1cm</td><td class="u">m³/m³</td><td class="r">0 ~ 1</td><td><b>山洪</b> 前期土壤湿度修正 f_soil（≥0.36→1.2，≤0.15→0.85）</td></tr>
+      <tr><td class="r">16</td><td class="f">visibility</td><td class="u">m</td><td class="r">0 ~ 100000</td><td>看板能见度；行车环境；露营到达六项要素</td></tr>
+    </tbody>
+    <caption>全部字段 <code>nullable: true</code>：接口返回 null 时原样保留，由模型侧兜底，不在适配层悄悄补值。</caption>
+  </table></div>
+
+  <div class="note info"><span class="lbl">两套序列不混用</span>展示用 <code class="inline-code">Weather.readSeries</code>（<code class="inline-code">minutely_15</code>，15 分钟粒度，单位换算为 km/h、km、mm/h，时区 Asia/Shanghai）；模型输入用 <code class="inline-code">Weather.readDecisionSeries</code>（<code class="inline-code">hourly</code>，契约原名、Open-Meteo 原始单位、UTC 时间戳）。<b>展示层的经验换算只用于显示，不参与任何预警判定</b>。</div>
+
+  <h3 class="r">2.2 车辆传感 · 8 列日志与 QC</h3>
+  <p>5 路基础传感器（温度 / 湿度 / 气压 / 雨量 / 光照）加上时间与车辆状态，共 8 列。<code class="inline-code">Sensor.toModelRow</code> 把前端内部命名映射成契约列名，缺失读数保持 <code class="inline-code">null</code> 交给模型侧 QC。</p>
+  <div class="tw"><table>
+    <thead><tr><th style="width:44px">#</th><th style="width:170px">契约列名</th><th style="width:150px">前端内部字段</th><th style="width:112px">单位</th><th style="width:126px">QC 量程</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td class="r">01</td><td class="f">time</td><td class="f">at</td><td class="u">ISO8601 +08:00</td><td class="r">—</td><td>驻车日志时间，与 <code class="inline-code">contract.timezone.sensorLog</code> 对齐</td></tr>
+      <tr><td class="r">02</td><td class="f">mode</td><td class="f">mode</td><td class="u">parked|driving|empty</td><td class="r">—</td><td>驻车判定，行驶数据一律丢弃</td></tr>
+      <tr><td class="r">03</td><td class="f">t_c</td><td class="f">temp</td><td class="u">°C</td><td class="r">-40 ~ 60</td><td>同化修正气温（含系统偏差识别）</td></tr>
+      <tr><td class="r">04</td><td class="f">rh_pct</td><td class="f">humidity</td><td class="u">%</td><td class="r">0 ~ 100</td><td>同化修正湿度</td></tr>
+      <tr><td class="r">05</td><td class="f">p_sta_hpa</td><td class="f">pressure</td><td class="u">hPa</td><td class="r">800 ~ 1080</td><td>同化修正本站气压</td></tr>
+      <tr><td class="r">06</td><td class="f">rain_mm</td><td class="f">rainMm</td><td class="u">mm/采样</td><td class="r">0 ~ 30</td><td>实测 1h 雨量，避免把正在下的雨「抹平」</td></tr>
+      <tr><td class="r">07</td><td class="f">lux</td><td class="f">lux</td><td class="u">lx</td><td class="r">0 ~ 130000</td><td>反演云量 <code class="inline-code">kt = G_obs / G_clear</code></td></tr>
+      <tr><td class="r">08</td><td class="f">speed_kmh</td><td class="f">speedKmh</td><td class="u">km/h</td><td class="r">0 ~ 250</td><td>驻车辅助判定（&lt; 3 km/h 视为驻车）</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="grid2">
+    <div class="card tight">
+      <h4>三条硬约束</h4>
+      <ul class="clean small">
+        <li><b>仅驻车参与</b>：<code class="inline-code">mode=parked</code> 或 <code class="inline-code">speed &lt; 3 km/h</code>，行驶数据丢弃。</li>
+        <li><b>热平衡预热</b>：驻车开始后前 <b>5 分钟</b>数据丢弃（<code class="inline-code">preheatMin</code>）。</li>
+        <li><b>不假设额外传感器</b>：本地没有风速 / 辐射 / 土壤湿度，全部由预报或模型推导。</li>
+      </ul>
+    </div>
+    <div class="card tight">
+      <h4>数据从哪来</h4>
+      <ul class="clean small">
+        <li>当前：<code class="inline-code">data/mock.js</code> 提供雨量等原始读数，<code class="inline-code">toModelRow</code> 已完成映射但<b>无页面调用</b>。</li>
+        <li>正式：真实 5 传感器序列需 <b>Capacitor 原生插件</b>（CAN / OBD / 车机 SDK）按契约行输出。</li>
+        <li>模型样例：<code class="inline-code">samples/sensor_parked.csv</code>，100 分钟含噪声与 +0.6℃ 系统偏差。</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3 class="a">2.3 场景参数 · 位置与行程</h3>
+  <div class="tw"><table class="compact">
+    <thead><tr><th style="width:190px">参数</th><th style="width:170px">契约 / 默认值</th><th>来源与作用</th></tr></thead>
+    <tbody>
+      <tr><td><strong>经纬度</strong></td><td class="f">SITE 114.355782, 22.680820</td><td>默认「深圳坪山 · 比亚迪总部」；露营目的地由高德检索给出，山洪页与露营页共用同一坐标</td></tr>
+      <tr><td><strong>海拔 / 坡度</strong></td><td class="f">elevation_m / slope_deg</td><td>Open-Meteo <code class="inline-code">elevation</code> 接口 9 点批量差分求坡度；山洪模型 <code class="inline-code">f_slope = 0.9 + 0.4·min(1, tanθ/0.7)</code></td></tr>
+      <tr><td><strong>ETA（到达时刻）</strong></td><td class="f">系统时钟 + 路线时长</td><td>决定「出发前」预测窗口的对齐点；抵达后 correct 只同化 ETA 所在小时这一列</td></tr>
+      <tr><td><strong>停留时长</strong></td><td class="f">stayHoursDefault = 12.0</td><td>约束露营窗口与钓鱼窗口的评估范围</td></tr>
+      <tr><td><strong>决策视界</strong></td><td class="f">floodHorizonH = 48 / fishingHorizonH = 48</td><td>山洪与钓鱼的最长前瞻小时数</td></tr>
+      <tr><td><strong>临界雨量</strong></td><td class="f">默认 1h 12 / 3h 24 / 6h 34 / 24h 64 mm</td><td>ERA5 近 365 天逐时降水的 98/98/98/95 分位，与经验下限 8/15/20/40 取大；失败则 <code class="inline-code">source=default</code></td></tr>
+      <tr><td><strong>OI 权重</strong></td><td class="f">0.4 ~ 0.75，QC 惩罚 0.12</td><td>抵达后同化强度，QC 标记越多权重越低</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 class="g">2.4 输入的四条铁律</h3>
+  <div class="grid2">
+    <div class="card tight"><h4><span class="tag blue">01</span> 命名与单位原样</h4><p class="small muted" style="margin:0"><code class="inline-code">snake_case</code> 字段名、Open-Meteo 原始单位（mm / m/s / m / hPa / W/m²）、UTC 时间戳。能见度保持<b>米</b>不转 km，风速保持 <b>m/s</b> 不转 km/h。</p></div>
+    <div class="card tight"><h4><span class="tag blue">02</span> 缺字段直接报错</h4><p class="small muted" style="margin:0"><code class="inline-code">normalizeDecision</code> 逐字段检查数组存在性，缺失即抛 <code class="inline-code">decision series: missing &lt;name&gt;</code>；<b>不静默降级</b>，单测 <code class="inline-code">missing cape</code> 专门锁定此行为。</p></div>
+    <div class="card tight"><h4><span class="tag blue">03</span> null 原样保留</h4><p class="small muted" style="margin:0">接口 <code class="inline-code">null</code> 或空串归一为 <code class="inline-code">null</code>，由模型侧兜底；适配层不插值、不补默认值。</p></div>
+    <div class="card tight"><h4><span class="tag blue">04</span> 展示换算与判定隔离</h4><p class="small muted" style="margin:0">风向八方位、蒲福风级、天气现象、能见度等经验口径只在 <code class="inline-code">domain/weather.view.js</code> 用于展示，<b>不参与任何预警判定</b>。</p></div>
+  </div>
+</section>
+
+<!-- ========== 03 ========== -->
+<section id="s3">
+  <div class="sec-head">
+    <div class="sec-num">03</div>
+    <div><h2>推理引擎 · 一个引擎，两阶段</h2><p>输入与输出之间是同构的两段式纯函数流程：<code>predict</code> 出发前给建议，<code>correct</code> 抵达后用实测校正。</p></div>
+  </div>
+
+  <div class="tw"><table>
+    <thead><tr><th style="width:150px">阶段</th><th style="width:230px">输入</th><th>处理链</th><th style="width:230px">输出差异</th></tr></thead>
+    <tbody>
+      <tr><td><strong>pre_departure</strong><br><span class="tag blue">predict</span></td><td>目的地坐标 + ETA + 停留时长 + 16 项逐时序列</td><td>场次对齐 → QC → 物理量换算（UTCI / Solunar / SCS-CN）→ 三模型评分 → 风险与建议；山洪用 ERA5 历史分位定本地临界雨量</td><td><code class="inline-code">meta / flood / camping / fishing / actions</code></td></tr>
+      <tr><td><strong>post_arrival</strong><br><span class="tag blue">correct</span></td><td>驻车传感 CSV + 坐标（ETA 可选）+ 同一份预报</td><td>观测 QC → 单点最优插值同化 → 三模型重算 → 输出与基线差值</td><td>同上，<b>额外</b> <code class="inline-code">observed / corrections / delta / baseline</code></td></tr>
+    </tbody>
+    <caption>两阶段输出结构同构，仅 <code>meta.stage</code> 不同；页面可以用同一套渲染逻辑消费两个阶段的结论。</caption>
+  </table></div>
+
+  <h3>3.1 抵达后的同化公式</h3>
+  <div class="formula">X = X_fcst + <span class="hl">w</span> · (X_obs − X_fcst)
+w = clamp(0.75 − 0.12 · len(qc_flags), <span class="hl">0.4</span>, <span class="hl">0.75</span>)</div>
+  <ul class="clean">
+    <li>只修正 <b>ETA 所在小时</b>这一列，后续小时仍保留预报的演变趋势，避免把趋势抹平。</li>
+    <li>降水取 <code class="inline-code">max(预报, 0.6 × 实测 1h 雨量)</code>，避免把正在下的雨「修正掉」。</li>
+    <li>光线反演云量：<code class="inline-code">kt = G_obs / G_clear</code>，<code class="inline-code">cloud = clamp(1 − kt, 0, 1)</code>；太阳高度 &lt; 10° 或实测 &lt; 25% 晴空值时不做反演（判为隧道 / 树荫 / 夜间）。</li>
+    <li><code class="inline-code">instant_bias_vs_forecast</code> 仅供入库做长期校准，<b>不直接回灌本次结果</b>。</li>
+  </ul>
+
+  <h3 class="p">3.2 计算链与三个模型</h3>
+  <div class="grid3">
+    <div class="card tight"><h4>UTCI 热舒适</h4><p class="small muted" style="margin:0">210 项六阶多项式 + Wexler 水汽压，输入按官方适用域裁剪（−50~50℃、风速 0.5~17 m/s）。露营体感项与硬否决以此为准。</p></div>
+    <div class="card tight"><h4>Solunar 天文</h4><p class="small muted" style="margin:0">NOAA 太阳位置 + Meeus 月球，月中天 / 下中天（+12h25m）/ 月出月落 ±1h 构成主次窗口，按 (日期, 纬度, 经度) 缓存。</p></div>
+    <div class="card tight"><h4>SCS-CN 产流</h4><p class="small muted" style="margin:0">USDA NRCS 公开公式，AMC I/II/III + 坡度订正；在山洪中<b>仅作修正项</b>（限幅 0.9–1.3），主项仍是「多窗口雨量 / 本地临界雨量」比值。</p></div>
+  </div>
+
+  <div class="tw" style="margin-top:18px"><table class="compact">
+    <thead><tr><th style="width:110px">模型</th><th style="width:300px">核心公式 / 判据</th><th>结论形态</th></tr></thead>
+    <tbody>
+      <tr><td><strong>山洪</strong></td><td class="f">ratio = max(r1/TH1h, r3/TH3h, r6/TH6h, r24/TH24h)<br>s = ratio × f_api × f_soil × f_slope × f_runoff</td><td>1–5 级 + 5 级概率分布；<code class="inline-code">s&lt;0.45→1 … ≥1.35→5</code>；<code class="inline-code">drivers</code> 给出可解释因子</td></tr>
+      <tr><td><strong>露营</strong></td><td class="f">score = (0.42·体感 + 0.22·降水 + 0.16·风 + 0.12·露点差 + 0.08·UV) × 100</td><td>0–100 分 + <code class="inline-code">verdict</code>；硬否决时总分封顶 45，避免「81 分但不建议」；连续适宜窗口</td></tr>
+      <tr><td><strong>钓鱼</strong></td><td class="f">weather = (0.25·气压 + 0.15·水温 + 0.15·风速 + 0.10·云量 + 0.05·降水) / 0.70<br>score = (0.40·weather + 0.55·Solunar + 0.05·低光) × 100</td><td>0–100 分 + <code class="inline-code">windows</code> + <code class="inline-code">best_time</code>；窗口需连续 ≥2h 且逐时 ≥65 分</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="note ok"><span class="lbl">可解释性</span>每个模型都输出 <code class="inline-code">drivers</code> / <code class="inline-code">reasons</code> / <code class="inline-code">veto</code>，页面不做二次文案加工 — 这正对应 PPT 第 4 页「算法可解释、结论可直接执行」。<code class="inline-code">models.py</code> 不访问网络、不读文件，可单独测试；离线 <code class="inline-code">predict</code> 全链路约 9 ms。</div>
+</section>
+
+<!-- ========== 04 ========== -->
+<section id="s3b">
+  <div class="sec-head">
+    <div class="sec-num">04</div>
+    <div><h2>模型本体 · 组成、来源与可信度</h2><p>前几章讲的是模型「对外长什么样」，这一章讲「里面是什么、从哪来、有多准、边界在哪」。当前形态是 Python 参考实现 <b>car_weather_model v1.0.0</b>，规划中移植为 Rust → WASM。</p></div>
+  </div>
+
+  <h3>4.1 定位与设计目标</h3>
+  <p>用<b>车载 5 个基础传感器</b>（温度 / 湿度 / 气压 / 雨量 / 光线）叠加 <b>Open-Meteo 预报与再分析</b>，输出山洪危险等级、露营建议、钓鱼指数三类结论。设计目标是「车机可离线运行、结果可解释、算法可追溯」。</p>
+  <div class="grid3">
+    <div class="kpi"><div class="n">9</div><div class="t">核心 Python 模块 + 1 兼容入口</div></div>
+    <div class="kpi"><div class="n green">0</div><div class="t">运行期第三方依赖（纯标准库）</div></div>
+    <div class="kpi"><div class="n purple">3</div><div class="t">一次预测的 HTTP 请求数</div></div>
+  </div>
+  <div class="note info"><span class="lbl">可移植性前提</span>模型层<b>不访问网络、不读文件、不做文案二次加工</b>，依赖只有 Python 标准库与数学公式；<code class="inline-code">models.py</code> 可单独测试。运行环境 Python 3.9+（实测 3.14.8），除 <code class="inline-code">--out</code> / <code class="inline-code">sample</code> 外目录可只读 — 这正是它能被移植到 WASM、随 <code class="inline-code">dist</code> 静态打包的根本原因。</div>
+
+  <h3 class="p">4.2 代码地图 · 九个模块与分层</h3>
+  <div class="tw"><table class="compact">
+    <thead><tr><th style="width:220px">文件</th><th style="width:130px">层</th><th>职责与关键函数</th></tr></thead>
+    <tbody>
+      <tr><td class="f">car_weather.py</td><td>兼容入口</td><td>仅 <code class="inline-code">from carweather.cli import main</code>，保留原 CLI 调用方式</td></tr>
+      <tr><td class="f">carweather/__init__.py</td><td>公共 API</td><td>只暴露 <code class="inline-code">predict / correct / make_sample</code> 与 <code class="inline-code">__version__ = 1.0.0</code>，内部模块可自由重构</td></tr>
+      <tr><td class="f">common.py</td><td>数值基础</td><td>时区（内部 UTC / 输出 +08:00）、修约、<b>前缀和与窗口和 O(1)</b>、分位数、正态 CDF、最近邻索引</td></tr>
+      <tr><td class="f">astro.py</td><td>天文基础</td><td>儒略日 / GMST / LST、NOAA 太阳位置与升落、Meeus 月球位置与升落 / 中天、Solunar 窗口与 (日期, 经度) 缓存</td></tr>
+      <tr><td class="f">physics.py</td><td>物理基础</td><td>Wexler 饱和水汽压 / 露点 / 海平面气压 / 风廓线、UTCI 多项式与热应力分级、体感温度、Kasten-Young 大气质量、Ineichen/Perez 晴空、Linke 浑浊度、SCS-CN、光照↔辐照换算</td></tr>
+      <tr><td class="f">_utci_table.py</td><td>自动生成</td><td>210 项 UTCI 六阶多项式系数表，展开为 (幂组合, 系数)，文件头明确「请勿手工编辑」</td></tr>
+      <tr><td class="f">sources.py</td><td>数据接入</td><td>Open-Meteo 三端点（forecast / archive / elevation）、进程内缓存 + 可选磁盘缓存、确定性合成数据、传感器 CSV、9 点高程差分坡度、ERA5 历史分位阈值</td></tr>
+      <tr><td class="f">models.py</td><td>业务模型</td><td><code class="inline-code">flood_model / camping_model / fishing_model</code> 三模型 + <code class="inline-code">confidence()</code> + <code class="inline-code">actions()</code></td></tr>
+      <tr><td class="f">pipeline.py</td><td>流程编排</td><td><code class="inline-code">aggregate_obs</code>（QC / 预热 / 云量反演）、<code class="inline-code">assimilate</code>（OI 同化）、<code class="inline-code">predict / correct</code></td></tr>
+      <tr><td class="f">cli.py</td><td>命令行</td><td>argparse；<b>stdout 只输出 JSON</b>，人读摘要走 stderr，便于管道与落盘</td></tr>
+      <tr><td class="f">contract.py</td><td>跨仓契约</td><td>字段 / 单位 / 时区 / 参数常量，生成 <code class="inline-code">contract.json</code>（详见第 6 章）</td></tr>
+    </tbody>
+    <caption>分层原则：数据接入 → 物理 / 天文基础 → 业务模型 → 流程编排 → CLI，<b>下层不依赖上层</b>。</caption>
+  </table></div>
+  <pre><span class="c"># 依赖方向（由 import 关系归纳）</span>
+common ─┬─→ astro ─────┬─→ models ──┐
+        └─→ physics ───┼─→ sources ─┼─→ pipeline ─→ cli ─→ car_weather.py
+contract ──────────────┴───────────┘        │
+                                            └─→ <span class="hl">stdout: 纯 JSON</span></pre>
+
+  <h3 class="g">4.3 算法来源与许可证 · 移植了什么</h3>
+  <p>这是模型「从哪些开源代码而来」的完整清单。所有条目都在源码 docstring 里逐项声明，移植方式以<b>按公式重写 + 只保留数值常数</b>为主，不复制实现代码。</p>
+  <div class="tw"><table>
+    <thead><tr><th style="width:204px">能力</th><th style="width:142px">实现位置</th><th style="width:108px">许可 / 性质</th><th>来源与移植方式</th></tr></thead>
+    <tbody>
+      <tr><td><strong>UTCI 六阶多项式</strong></td><td class="f">physics.py<br>_utci_table.py</td><td><span class="tag done">MIT</span></td><td>模型出自 <b>Bröde et al. (2012)</b>；210 项系数由 <b>pythermalcomfort 4.0.2</b> 的 <code class="inline-code">_utci_optimized</code> 自动抽取，仅保留数值常数，不复制其实现代码；水汽压用 Wexler 7 项拟合</td></tr>
+      <tr><td><strong>Ineichen/Perez 晴空辐照</strong></td><td class="f">physics.py</td><td><span class="tag blue">BSD-3-Clause</span></td><td><b>pvlib</b> 的 <code class="inline-code">clearsky.ineichen</code> 公式，按公式重写，Perez 增强项默认关闭，返回 GHI / DNI / DHI</td></tr>
+      <tr><td><strong>Kasten-Young 1989 大气质量</strong></td><td class="f">physics.py</td><td><span class="tag blue">BSD-3-Clause</span></td><td><b>pvlib</b>；天顶角 90° 时 AM = 37.92，另含气压订正 <code class="inline-code">AMa = AMr × P / 101325</code> 与海拔→气压指数近似</td></tr>
+      <tr><td><strong>SCS-CN 曲线数产流</strong></td><td class="f">physics.py</td><td><span class="tag grey">公共领域</span></td><td><b>USDA NRCS</b> 公开技术手册；AMC I/II/III + 坡度订正，<code class="inline-code">S=25400/CN−254</code></td></tr>
+      <tr><td><strong>太阳位置与升落</strong></td><td class="f">astro.py</td><td><span class="tag gap">公开公式</span></td><td><b>NOAA</b> 低精度公式（Cooper/Fourier 近似），赤纬与均时差误差 &lt; 0.5°；升落阈值 <code class="inline-code">h0 = −0.833°</code></td></tr>
+      <tr><td><strong>月球位置 / 升落 / 中天</strong></td><td class="f">astro.py</td><td><span class="tag gap">公开公式</span></td><td><b>Meeus《Astronomical Algorithms》第 47 章</b>低精度解析式（主要周期项）+ 12.4 式 GMST；升落阈值 <code class="inline-code">h0 = +0.125°</code></td></tr>
+      <tr><td><strong>Solunar 窗口</strong></td><td class="f">astro.py</td><td><span class="tag plan">自研</span></td><td>思想参考 <b>SolunarPeriods (GPL-3.0)</b>，<b>仅参考未抄码</b>；自研月中天 / 下中天（+12h25m）/ 月出月落 ±1h 窗口</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>明确不移植的部分及原因</h4>
+  <div class="tw"><table class="compact">
+    <thead><tr><th style="width:250px">项目</th><th>不移植原因 / 替代方案</th></tr></thead>
+    <tbody>
+      <tr><td class="f">flow-forecast（LSTM 洪水预报）</td><td>需海量历史径流训练数据与标签，车机无算力；改为<b>云端训练后下发本地阈值</b></td></tr>
+      <tr><td class="f">Wflow.jl / AGCLSTM 等水文模型</td><td>依赖 DEM、河道断面、土壤参数，且为 GPL / 重型 Julia 栈，无法上车机</td></tr>
+      <tr><td class="f">SolunarPeriods / Suntimes</td><td><b>GPL-3.0 许可证不允许闭源分发</b>；只参考算法思想，相关逻辑全部自研实现</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note warn"><span class="lbl">许可证策略</span>选型集中在 <b>MIT / BSD-3-Clause / 公共领域 / 公开数学公式 / 自研</b>，主动规避 GPL，目的是让车机可以闭源分发。需如实说明：仓内<b>未见 LICENSE 文件</b>，也没有 <code class="inline-code">pyproject.toml</code> / <code class="inline-code">requirements.txt</code>；来源与许可声明散落在各模块 docstring 中。若正式商用，建议补一份 LICENSE 与第三方声明清单（NOTICE）。</div>
+
+  <h3 class="a">4.4 关键实现取舍 · 精度与车机约束的平衡</h3>
+  <div class="grid2">
+    <div class="card tight"><h4>UTCI 求值与 Tmrt 近似</h4><p class="small muted" style="margin:0">210 项在导入时展开为 (幂, 系数) 表，求值只做幂表查值与乘法，单次约 <b>30 µs</b>。因只有短波辐照可用，平均辐射温度采用经验近似：有日照 <code class="inline-code">Tmrt ≈ Ta + 0.02·G</code>，无日照 <code class="inline-code">≈ Ta − 2(1 − 云量)</code>；源码注释明确标注<b>不是辐射计实测</b>。</p></div>
+    <div class="card tight"><h4>Linke 浑浊度用气候代理</h4><p class="small muted" style="margin:0">正式做法应查 SoDa 月平均格点数据（约 20 MB），车机不携带；改为基准 2.8 + 季节 ±0.35 − 海拔 0.25/1000m + 高湿 0.4，误差约 ±0.5，<b>对 GHI 影响 &lt; 4%</b>，用于云量反演足够。</p></div>
+    <div class="card tight"><h4>天文计算的性能取向</h4><p class="small muted" style="margin:0">三角函数只在「每 10 分钟一次」的采样点计算，升落 / 中天用线性插值收敛，避免 Meeus 整点迭代（每次迭代都要重算月球位置）；Solunar 窗口按 (日期, 经度) 缓存，逐小时取值不再重复采样。</p></div>
+    <div class="card tight"><h4>可解释优先于模型复杂度</h4><p class="small muted" style="margin:0">SCS-CN 在山洪中<b>仅作 f_runoff 修正项</b>（限幅 0.9–1.3），主项仍是「多窗口雨量 / 本地临界雨量」线性比值，保证结果可解释、等级不抖动；窗口求和用前缀和把 O(n·k) 降到 O(1)。</p></div>
+  </div>
+
+  <h4>数据接入与降级（sources.py）</h4>
+  <div class="tw"><table class="compact">
+    <thead><tr><th style="width:170px">机制</th><th>实现</th></tr></thead>
+    <tbody>
+      <tr><td>三个端点</td><td><code class="inline-code">forecast</code> 取 16 项逐时、<code class="inline-code">archive</code> 取近 365 天逐时降水（定临界雨量）、<code class="inline-code">elevation</code> 一次批量 9 点求坡度；一次预测共 3 个请求</td></tr>
+      <tr><td>缓存</td><td>进程内缓存（key 含四舍五入坐标）；可选磁盘缓存由 <code class="inline-code">CARWEATHER_CACHE_DIR</code> 启用，阈值结果 TTL 30 天，供车机指向持久分区，避免冷启动重拉 ERA5</td></tr>
+      <tr><td>降级</td><td>网络失败或 <code class="inline-code">--offline</code> 时切到<b>确定性合成数据</b>（同一地点同一时刻结果不变），并标注 <code class="inline-code">data_source=synthetic</code>；光照用 Ineichen 晴空值乘云衰减生成</td></tr>
+      <tr><td>置信度 / 行动</td><td><code class="inline-code">confidence()</code>：<code class="inline-code">0.9 − 0.015·提前时效</code>，合成数据 −0.15，抵达校正后 +0.25（封顶 0.93），整体 clamp 0.15~0.95；<code class="inline-code">actions()</code> 把三结论压成 3–4 条按风险优先级排序的 HMI 建议，末尾固定「出发前 3 小时复核一次」</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 class="r">4.5 数值验证与性能 · 可信度有多少</h3>
+  <div class="tw"><table>
+    <thead><tr><th style="width:230px">指标</th><th style="width:150px">结果</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>离线 <code class="inline-code">predict</code> 全链路</td><td class="f">9 ms</td><td>含 96 点合成序列、UTCI、Solunar、三模型</td></tr>
+      <tr><td><code class="inline-code">utci</code> 单次</td><td class="f">30 µs</td><td>210 项、幂表查值，无重复 <code class="inline-code">**</code> 运算</td></tr>
+      <tr><td><code class="inline-code">moon_times</code> 单次</td><td class="f">1.9 ms</td><td>145 个 10 min 采样点；结果按地点 / 日期缓存</td></tr>
+      <tr><td>窗口求和</td><td class="f">O(1) / 窗口</td><td>前缀和替代切片求和</td></tr>
+      <tr><td>网络请求</td><td class="f">3 次 / 预测</td><td>预报、9 点高程、历史降水（历史可失败降级）</td></tr>
+      <tr><td>UTCI 数值一致性</td><td class="f">8.7e-12</td><td>3000 组随机输入 vs pythermalcomfort 原函数的最大绝对偏差；系数抽取阶段另用 5000 组校验，误差 1.84e-12；文档示例 <code class="inline-code">utci(25,25,1.0,50)=24.6</code> 通过</td></tr>
+      <tr><td>天文精度</td><td class="f">±1.6 min</td><td>vs astral：日出 ±1.6 min、日落 ±1.2 min、月出 ±2 min、月落 ±3 s</td></tr>
+      <tr><td>晴空模型</td><td class="f">AM = 37.92</td><td>Kasten-Young 地平线大气质量与 pvlib 一致；天顶 GHI ≈ 1022 W/m²（tl=3，海平面）</td></tr>
+      <tr><td>同化可识别性</td><td class="f">+0.69 ℃</td><td>注入 +0.6℃ 系统偏差后，<code class="inline-code">instant_bias.t ≈ 0.69</code> 能被识别</td></tr>
+    </tbody>
+    <caption>上述数值来自模型仓 README 第 8 节与 <code>_utci_table.py</code> 文件头。需说明：仓内<b>未见自动化测试文件与 CI 配置</b>，这些是文档记录的验证结果，不是持续运行的回归测试。</caption>
+  </table></div>
+
+  <h3 class="p">4.6 已知限制与后续方向</h3>
+  <div class="tw"><table class="compact">
+    <thead><tr><th style="width:44px">#</th><th style="width:230px">限制</th><th>后续方向</th></tr></thead>
+    <tbody>
+      <tr><td class="r">01</td><td>Tmrt 为经验近似</td><td>接 <code class="inline-code">direct_normal_irradiance</code> + 地表温度，或加装车顶黑球温度计</td></tr>
+      <tr><td class="r">02</td><td>Linke 浑浊度用气候代理</td><td>存储允许时替换为 SoDa 月平均数据，GHI 误差可压到 &lt; 1%</td></tr>
+      <tr><td class="r">03</td><td>坡度由 9 点高程差分</td><td>0.01° 网格对通信基站 / 城市峡谷不足；后续下发本地 DEM 瓦片</td></tr>
+      <tr><td class="r">04</td><td>临界雨量是统计分位</td><td>非水文模型率定值；建议云端按流域做阈值回归后增量下发</td></tr>
+      <tr><td class="r">05</td><td>合成数据仅用于演示 / 回归</td><td><code class="inline-code">data_source=synthetic</code> 时置信度自动 −0.15，<b>HMI 必须提示</b></td></tr>
+      <tr><td class="r">06</td><td>后向兼容约束</td><td><code class="inline-code">car_weather.py</code> 保留原 CLI；包内 API 以 <code class="inline-code">predict/correct</code> 为稳定契约，其余模块可重构</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 class="g">4.7 从 Python 参考实现到 WASM</h3>
+  <div class="card">
+    <div class="steps" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+      <div class="step"><div class="no">01 现状</div><b>Python 参考实现</b><span>纯标准库、无 IO 计算内核，可离线跑通 predict / correct</span></div>
+      <div class="step"><div class="no">02 规划</div><b>Rust core → WASM</b><span>按公开公式重写计算内核，strip 后嵌入前端</span></div>
+      <div class="step"><div class="no">03 规划</div><b>golden 样本对齐</b><span>同一组输入，Python ↔ Rust 逐字段比对结果</span></div>
+      <div class="step"><div class="no">04 规划</div><b>dist → Capacitor</b><span>约 0.5–1.5 MB 静态资源，WebView 本地加载，离线可算</span></div>
+    </div>
+  </div>
+  <div class="note warn"><span class="lbl">边界提醒</span>按第 1 章的分层设计，<b>网络请求、缓存与降级属系统仓 <code class="inline-code">adapters</code> 的职责</b>，WASM 侧只需移植「契约行 → 结论」的计算内核（common / astro / physics / models），不必把 <code class="inline-code">sources.py</code> 的 HTTP 部分搬过去。需如实说明：模型仓目前<b>没有 Rust 代码、没有 golden 样本、没有 WASM 构建配置</b>，以上均为 PPT 第 5 页的部署规划，落地状态见第 8 章。</div>
+</section>
+
+<!-- ========== 05 ========== -->
+<section id="s4">
+  <div class="sec-head">
+    <div class="sec-num">05</div>
+    <div><h2>输出 · 结构化 JSON，页面直接消费</h2><p>契约锁定 5 个顶层键；<code>correct</code> 追加 4 个键。所有结论都是可直接渲染的结构化数据。</p></div>
+  </div>
+
+  <pre><span class="c">// 契约 output.keys（两阶段同构）</span>
+{
+  <span class="k">"meta"</span>:     { <span class="k">"stage"</span>: <span class="s">"pre_departure | post_arrival"</span>, <span class="k">"generated_at"</span>: <span class="s">"..."</span>,
+                <span class="k">"dest"</span>: [lat, lon], <span class="k">"eta"</span>: <span class="s">"..."</span>, <span class="k">"stay_hours"</span>: <span class="n">12</span>,
+                <span class="k">"data_source"</span>: <span class="s">"open-meteo | synthetic | ...+sensor"</span>,
+                <span class="k">"elevation_m"</span>: <span class="n">36</span>, <span class="k">"slope_deg"</span>: <span class="n">0.3</span>,
+                <span class="k">"confidence"</span>: <span class="n">0.85</span>, <span class="k">"needs_recheck_before"</span>: <span class="s">"..."</span> },
+  <span class="k">"flood"</span>:    { <span class="k">"level"</span>: <span class="n">1</span>, <span class="k">"label"</span>: <span class="s">"极低"</span>, <span class="k">"prob"</span>: [<span class="n">0.99</span>, <span class="n">0.01</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>], ... },
+  <span class="k">"camping"</span>:  { <span class="k">"score"</span>: <span class="n">73</span>, <span class="k">"verdict"</span>: <span class="s">"适宜"</span>, <span class="k">"veto"</span>: <span class="n">null</span>, <span class="k">"window"</span>: <span class="s">"..."</span>, ... },
+  <span class="k">"fishing"</span>:  { <span class="k">"score"</span>: <span class="n">92</span>, <span class="k">"windows"</span>: [<span class="s">"..."</span>], <span class="k">"best_time"</span>: <span class="s">"..."</span>, ... },
+  <span class="k">"actions"</span>:  [<span class="s">"..."</span>, <span class="s">"..."</span>]
+}
+<span class="c">// correct 追加： observed / corrections / delta / baseline</span></pre>
+
+  <h3>4.1 三类结论 · 字段逐项</h3>
+  <div class="tw"><table>
+    <thead><tr><th style="width:96px">结论</th><th style="width:210px">字段</th><th>含义与页面用途</th></tr></thead>
+    <tbody>
+      <tr><td rowspan="7"><strong>flood</strong><br><span class="tag red">山洪</span></td><td class="f">level / label</td><td>危险等级 1–5 与中文标签（极低 … 极高）；页面需映射为蓝 / 黄 / 橙 / 红</td></tr>
+      <tr><td class="f">prob</td><td>5 个等级的概率分布（对数正态 + erf CDF，σ 随提前时效增大）</td></tr>
+      <tr><td class="f">peak_time / onset_time</td><td>峰值时刻与起涨时刻，用于预警横幅的时间文案</td></tr>
+      <tr><td class="f">score_ratio</td><td>雨量比 × 各修正因子的综合值，解释「为什么是这个等级」</td></tr>
+      <tr><td class="f">runoff_24h_mm / curve_number</td><td>24h 产流与 CN 值，SCS-CN 修正的可追溯量</td></tr>
+      <tr><td class="f">thresholds / threshold_source</td><td>本地临界雨量（1/3/6/24h）及其来源 <code class="inline-code">archive-era5 | default</code></td></tr>
+      <tr><td class="f">drivers</td><td>可解释因子数组，如「坡度 0°」「土壤湿度 0.31 m³/m³」</td></tr>
+      <tr><td rowspan="5"><strong>camping</strong><br><span class="tag done">露营</span></td><td class="f">score / verdict</td><td>舒适度 0–100 与结论（适宜 / 需谨慎 / 不建议）</td></tr>
+      <tr><td class="f">veto</td><td>硬否决原因；命中时总分封顶 45</td></tr>
+      <tr><td class="f">window</td><td>连续适宜窗口（逐时 score ≥60 且无否决）</td></tr>
+      <tr><td class="f">reasons</td><td>体感、风雨、结露等扣分项明细</td></tr>
+      <tr><td class="f">min_temp / max_gust / condensation_hours</td><td>最低温、最大阵风、结露小时数，可直接生成装备提示</td></tr>
+      <tr><td rowspan="4"><strong>fishing</strong><br><span class="tag blue">钓鱼</span></td><td class="f">score / best_time</td><td>评分 0–100 与最佳时段</td></tr>
+      <tr><td class="f">windows</td><td>满足连续 ≥2h、逐时 ≥65 分、无强降水 / 强阵风的时段列表</td></tr>
+      <tr><td class="f">drivers</td><td>如「命中 Solunar 主期」，解释评分来源</td></tr>
+      <tr><td class="f">solunar_note</td><td>「Meeus 月历 + GMST，窗口中天 / 月出月落 ±1h」</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 class="p">4.2 <code>correct</code> 的 4 个附加字段</h3>
+  <div class="tw"><table class="compact">
+    <thead><tr><th style="width:150px">键</th><th>内容与用途</th></tr></thead>
+    <tbody>
+      <tr><td class="f">observed</td><td>聚合后的实测快照：<code class="inline-code">t / rh / p_sta / rain_1h / lux / cloud_from_lux / span_min / n_valid / qc_flags</code></td></tr>
+      <tr><td class="f">corrections</td><td><code class="inline-code">assimilation_weight</code> 与 <code class="inline-code">instant_bias_vs_forecast</code>；后者仅供入库做长期校准，不回灌本次结果</td></tr>
+      <tr><td class="f">delta</td><td>校正前后差值：<code class="inline-code">flood_level / camping_score / fishing_score</code> — 页面可直接展示「实况修正了什么」</td></tr>
+      <tr><td class="f">baseline</td><td>校正前的原始三结论，用于同屏对比</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 class="a">4.3 通用字段：设计口径 vs 实际契约</h3>
+  <div class="note warn"><span class="lbl">口径差异</span>PPT 第 4 页写「通用字段：<code class="inline-code">actions · confidence · data_age</code>」。实际模型输出契约里：<code class="inline-code">actions</code> 是顶层键，<code class="inline-code">confidence</code> 在 <code class="inline-code">meta</code> 内，而<b>没有 <code class="inline-code">data_age</code></b>，对应的是 <code class="inline-code">meta.data_source</code> 与 <code class="inline-code">meta.needs_recheck_before</code>。前端若要显示「数据新鲜度」，需由这两个字段推算或在映射层补一个 <code class="inline-code">data_age</code>。</div>
+  <p class="small muted">另外：<code class="inline-code">data_source=synthetic</code>（离线合成数据）时置信度自动 −0.15，模型 README 明确要求 HMI 必须提示 — 这是页面接入模型时不能漏掉的一条展示约束。</p>
+</section>
+
+<!-- ========== 06 ========== -->
+<section id="s5">
+  <div class="sec-head">
+    <div class="sec-num">06</div>
+    <div><h2>契约 · 字段、单位、时区与输出键的唯一真源</h2><p>契约不是文档，而是可执行的机读真源：模型仓生成、前端仓镜像、脚本逐键比对。</p></div>
+  </div>
+
+  <div class="card">
+    <h4>真源与镜像</h4>
+    <div class="steps" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+      <div class="step"><div class="no">01 SOURCE</div><b>carweather/contract.py</b><span>Python 常量定义，唯一真源</span></div>
+      <div class="step"><div class="no">02 GENERATE</div><b>contract.json</b><span><code class="inline-code">--out</code> 生成，schemaVersion 1.0.0</span></div>
+      <div class="step"><div class="no">03 MIRROR</div><b>src/config/model-contract.json</b><span>前端仓逐字镜像</span></div>
+      <div class="step"><div class="no">04 GUARD</div><b>check:contract</b><span>跨仓比对，漂移即失败</span></div>
+    </div>
+  </div>
+
+  <h3>5.1 契约锁定的五类内容</h3>
+  <div class="tw"><table>
+    <thead><tr><th style="width:170px">类别</th><th style="width:250px">契约键</th><th>锁定内容</th></tr></thead>
+    <tbody>
+      <tr><td><strong>逐时字段</strong></td><td class="f">hourly.fields / hourly.request</td><td>16 个字段名、单位、min/max、nullable；<code class="inline-code">pastDays=1 / forecastDays=3 / cellSelection=nearest</code></td></tr>
+      <tr><td><strong>传感器</strong></td><td class="f">sensor.columns / sensor.qc / sensor.parked</td><td>8 列名称、单位、QC 量程；驻车 <code class="inline-code">modeValues=["parked"]</code>、<code class="inline-code">speedMaxKmh=3</code>、<code class="inline-code">preheatMin=5</code></td></tr>
+      <tr><td><strong>时间口径</strong></td><td class="f">timezone</td><td>内部计算 <code class="inline-code">UTC</code>；展示与传感器日志 <code class="inline-code">+08:00</code></td></tr>
+      <tr><td><strong>决策参数</strong></td><td class="f">decision / thresholds / utci.domain</td><td>停留 12h、48h 视界、OI 权重区间、临界雨量默认值 / 下限 / 分位、UTCI 适用域</td></tr>
+      <tr><td><strong>输出结构</strong></td><td class="f">output</td><td>两阶段 <code class="inline-code">pre_departure / post_arrival</code>；5 个顶层键；correct 追加 4 键</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="note info"><span class="lbl">契约不锁什么</span>它<b>不约束算法实现、评分权重、页面文案与阈值策略</b>。这正是第 8 章出现口径差异的根本原因：契约保证「两边说的字段是同一个」，但不保证「两边算出的分数是同一套」。</div>
+
+  <h3 class="g">5.2 三道防漂移校验</h3>
+  <div class="grid3">
+    <div class="card tight"><h4>模型侧自校验</h4><p class="small muted" style="margin:0"><code class="inline-code">python -m carweather.contract --out contract.json</code> 生成；<code class="inline-code">--check</code> 逐键比对，不一致列出差异键并 exit 1。</p></div>
+    <div class="card tight"><h4>跨仓比对</h4><p class="small muted" style="margin:0"><code class="inline-code">npm run check:contract</code> 用 <code class="inline-code">stable()</code> 递归排序后比对镜像与模型仓；漂移 exit 1；模型仓未检出则 skip + exit 0，不阻塞独立构建。</p></div>
+    <div class="card tight"><h4>单测锁定</h4><p class="small muted" style="margin:0"><code class="inline-code">tests/model.contract.test.js</code> 锁定 16 字段顺序、单位、UTC、<code class="inline-code">null</code> 保留、缺字段抛错、<code class="inline-code">toModelRow</code> 列名映射；全仓 <code class="inline-code">npm test</code> 共 65 例。</p></div>
+  </div>
+
+  <div class="note ok" style="margin-top:16px"><span class="lbl">第四道（规划态）</span><b>golden 样本</b>：Python 参考实现与 Rust→WASM 核心对同一组输入逐字段比对结果，锁的是「结果一致性」而非「字段一致性」。PPT 第 5 页把它与契约、check 并列为三重保障，当前代码仓中<b>尚无 golden 样本与 WASM 实现</b>。</div>
+
+  <h3 class="r">5.3 硬边界汇总</h3>
+  <div class="tw"><table class="compact">
+    <thead><tr><th style="width:230px">边界</th><th>行为</th></tr></thead>
+    <tbody>
+      <tr><td>缺字段</td><td><b>直接抛错，不静默降级</b>。展示序列可以三级降级（Open-Meteo → tjweather → mock），决策序列<b>不走备用通道</b>，由调用方决定如何处理。</td></tr>
+      <tr><td>脏数据 / 越界</td><td>传感器量程 QC 由模型侧执行，越界记入 <code class="inline-code">qc_flags</code> 并降低 OI 权重；适配层只做 <code class="inline-code">null</code> 归一。</td></tr>
+      <tr><td>离线 / 断网</td><td>模型本身无 IO，天然可离线；预测与校正共用同一契约，离线时用缓存 / 默认阈值。合成数据会标注来源并扣置信度。</td></tr>
+      <tr><td>单位 / 时区</td><td>模型输入保持原始单位与 UTC；展示换算（km/h、km、mm/h、+08:00）只在前端 view 层发生。</td></tr>
+    </tbody>
+  </table></div>
+
+  <details>
+    <summary>展开：契约关键片段（节选）</summary>
+<pre><span class="p">"schemaVersion"</span>: <span class="s">"1.0.0"</span>,
+<span class="p">"timezone"</span>: { <span class="p">"internal"</span>: <span class="s">"UTC"</span>, <span class="p">"display"</span>: <span class="s">"+08:00"</span>, <span class="p">"sensorLog"</span>: <span class="s">"+08:00"</span> },
+<span class="p">"hourly"</span>: { <span class="p">"request"</span>: { <span class="p">"pastDays"</span>: <span class="n">1</span>, <span class="p">"forecastDays"</span>: <span class="n">3</span>, <span class="p">"cellSelection"</span>: <span class="s">"nearest"</span> }, ... },
+<span class="p">"sensor"</span>: { <span class="p">"parked"</span>: { <span class="p">"speedMaxKmh"</span>: <span class="n">3.0</span>, <span class="p">"preheatMin"</span>: <span class="n">5.0</span> }, ... },
+<span class="p">"decision"</span>: { <span class="p">"stayHoursDefault"</span>: <span class="n">12.0</span>, <span class="p">"floodHorizonH"</span>: <span class="n">48</span>, <span class="p">"fishingHorizonH"</span>: <span class="n">48</span>,
+                <span class="p">"oi"</span>: { <span class="p">"weightMin"</span>: <span class="n">0.4</span>, <span class="p">"weightMax"</span>: <span class="n">0.75</span>, <span class="p">"qcPenalty"</span>: <span class="n">0.12</span> } },
+<span class="p">"thresholds"</span>: { <span class="p">"defaults"</span>: {<span class="p">"1h"</span>:<span class="n">12</span>, <span class="p">"3h"</span>:<span class="n">24</span>, <span class="p">"6h"</span>:<span class="n">34</span>, <span class="p">"24h"</span>:<span class="n">64</span>}, <span class="p">"floors"</span>: {<span class="p">"1h"</span>:<span class="n">8</span>, ...},
+                <span class="p">"percentiles"</span>: {<span class="p">"1h"</span>:<span class="n">0.98</span>, <span class="p">"3h"</span>:<span class="n">0.98</span>, <span class="p">"6h"</span>:<span class="n">0.98</span>, <span class="p">"24h"</span>:<span class="n">0.95</span>}, <span class="p">"archiveDays"</span>: <span class="n">365</span> },
+<span class="p">"output"</span>: { <span class="p">"stages"</span>: [<span class="s">"pre_departure"</span>, <span class="s">"post_arrival"</span>],
+             <span class="p">"keys"</span>: [<span class="s">"meta"</span>, <span class="s">"flood"</span>, <span class="s">"camping"</span>, <span class="s">"fishing"</span>, <span class="s">"actions"</span>],
+             <span class="p">"correctExtraKeys"</span>: [<span class="s">"observed"</span>, <span class="s">"corrections"</span>, <span class="s">"delta"</span>, <span class="s">"baseline"</span>] }</pre>
+  </details>
+</section>
+
+<!-- ========== 07 ========== -->
+<section id="s6">
+  <div class="sec-head">
+    <div class="sec-num">07</div>
+    <div><h2>与系统功能的对应 · 五个页面怎么消费模型</h2><p>这是全文核心：把每个页面的功能、当前算法来源、模型输入 / 输出、触发阶段和落地动作一一对应。</p></div>
+  </div>
+
+  <div class="note info"><span class="lbl">两条叙事线</span>首页回答「<b>现在能不能走</b>」，功能页回答「<b>怎么走、去哪停、是否撤退</b>」。模型输出的三类结论主要落在功能页；首页与暴雨页的「可行车性评分」「雨量等级趋势」属于 PPT 规划中的模型扩展输出，当前契约尚未覆盖（见第 8 章）。</div>
+
+  <h3>6.1 逐页对应总表</h3>
+  <div class="tw"><table>
+    <thead><tr><th style="width:112px">页面 / 接口</th><th style="width:170px">页面功能</th><th style="width:190px">现在由谁算</th><th>模型输入 → 模型输出（设计口径）</th><th style="width:104px">阶段</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>气象看板</strong><br><span class="f">getDashboard</span></td>
+        <td>实况、未来 5 小时、车载雨量、行车环境四区同屏；回答「现在能不能走」</td>
+        <td><code class="inline-code">Weather.readSeries</code> + <code class="inline-code">describeWeather / describeHourly</code>；雨量为 mock；失败三级降级</td>
+        <td><b>输入</b>：实况 + 未来 5h 逐时（温湿风雨、能见度、降水概率）<br><b>输出</b>：可行车性评分与「能走 / 谨慎 / 不建议」<br><b>关系</b>：结论条与出行建议统一由模型口径生成 <span class="tag gap">契约未覆盖</span></td>
+        <td><span class="tag blue">predict</span><br><span class="small muted">抵达后按传感校正</span></td>
+      </tr>
+      <tr>
+        <td><strong>高速暴雨辅助</strong><br><span class="f">setRainAssist</span></td>
+        <td>雨量等级 → 目标车速 / 跟车时距，一键同步 ACC；事件留痕</td>
+        <td><code class="inline-code">rainLevelOf</code> + <code class="inline-code">rainAssistPlan</code> 四档策略；<code class="inline-code">Sensor.readVehicleRain</code> mock</td>
+        <td><b>输入</b>：雨量传感 + 未来 2h 雨强 / 概率 + 车速<br><b>输出</b>：雨量等级、趋势、置信度<br><b>关系</b>：本页据此映射限速与跟车时距，<b>模型不直接控车</b> <span class="tag gap">契约未覆盖</span></td>
+        <td><span class="tag blue">predict</span> 给依据<br><span class="tag blue">correct</span> 用实测修正</td>
+      </tr>
+      <tr>
+        <td><strong>露营助手</strong><br><span class="f">planDestination</span></td>
+        <td>目的地搜索 → 高德路线 → 到达时刻 → 到达时段天气、舒适度、装备与安全建议</td>
+        <td><code class="inline-code">Amap</code> + <code class="inline-code">arrivalWeatherOf</code>（真实序列）+ <code class="inline-code">readArrivalBrief</code>（mock 文案）</td>
+        <td><b>输入</b>：到达时刻温湿风雨、降水概率、云量、UV、能见度<br><b>输出</b>：UTCI 舒适度 0–100、装备清单、扎营安全<br><b>关系</b>：与山洪页共用营地坐标与阈值，口径一致</td>
+        <td><span class="tag blue">predict</span> 到达前<br><span class="tag blue">correct</span> 到达后重算</td>
+      </tr>
+      <tr>
+        <td><strong>山洪预警</strong><br><span class="f">getFloodStatus</span></td>
+        <td>传感器 + 2h 短临预报双规则、风险环 / 横幅 / 目的地状态三处同源、一键避险</td>
+        <td><code class="inline-code">evaluateFlood</code> 双规则 + <code class="inline-code">readBasinGauge / readBasinForecast</code> mock</td>
+        <td><b>输入</b>：驻车雨量 + 未来 2h 累计 + 流域临界雨量 + 坡度<br><b>输出</b>：蓝 / 黄 / 橙 / 红、风险分、双规则命中、避险动作<br><b>关系</b>：实测与短临在同一模型内融合，页面只呈现</td>
+        <td><span class="tag blue">predict</span> 出发前预警<br><span class="tag blue">correct</span> 驻车后升级</td>
+      </tr>
+      <tr>
+        <td><strong>钓鱼窗口</strong><br><span class="f">getFishingWindow</span></td>
+        <td>气压趋势 + 风况 + 水温评分，输出六段窗口、钓位、饵料与安全建议</td>
+        <td><code class="inline-code">fishingScore</code>（气压 60% + 风速 40% 口径）+ <code class="inline-code">readFishingSpot</code> mock</td>
+        <td><b>输入</b>：气压及 24h 趋势、风速 / 阵风、水温 / 气温、云量<br><b>输出</b>：评分 0–100、六段窗口、钓位与饵料<br><b>关系</b>：切换钓点只重算输入，不重写评分规则</td>
+        <td><span class="tag blue">predict</span> 给窗口<br><span class="tag blue">correct</span> 用实况修正</td>
+      </tr>
+    </tbody>
+    <caption>输入 / 输出 / 关系 / 阶段取自 PPT 第 6–10 页「模型参与」栏；「现在由谁算」取自系统仓 <code>api/api.js</code> 与 <code>domain/*</code>。所有模型输出列均为规划态。</caption>
+  </table></div>
+
+  <h3 class="r">6.2 端到端一例：从 <code>precipitation</code> 到「橙色预警横幅」</h3>
+  <p class="small muted">以山洪预警为例，走完整条链，看一个原始字段如何变成页面上的可执行动作。</p>
+  <div class="steps">
+    <div class="step"><div class="no">01 DATA</div><b>Open-Meteo hourly</b><span><code class="inline-code">precipitation</code> 逐时 mm，过去 1 天 + 未来 3 天</span></div>
+    <div class="step"><div class="no">02 ADAPTER</div><b>readDecisionSeries</b><span>16 字段校验、UTC 时间戳、null 保留、单位不换算</span></div>
+    <div class="step"><div class="no">03 SCENE</div><b>叠加场景参数</b><span>经纬度 → 高程 9 点差分坡度；ETA / 停留 12h；ERA5 分位临界雨量</span></div>
+    <div class="step"><div class="no">04 MODEL</div><b>predict 计算</b><span>1/3/6/24h 窗口比值 × f_api × f_soil × f_slope × f_runoff → level + prob + drivers</span></div>
+    <div class="step"><div class="no">05 CORRECT</div><b>驻车同化</b><span>实测雨量与传感器 QC → OI 权重 0.4–0.75 → 重算，输出 delta / baseline</span></div>
+    <div class="step"><div class="no">06 API</div><b>映射与组合</b><span><span class="tag gap">待建</span> 1–5 级 → 蓝黄橙红；与双规则命中结果合并；缓存 / 降级 / 事件留痕</span></div>
+    <div class="step"><div class="no">07 PAGE</div><b>页面只呈现</b><span>风险环、顶部横幅、目的地状态三处同源；「导航至避险点」+ 三级通知</span></div>
+  </div>
+  <div class="note warn"><span class="lbl">断点在哪</span>第 06 步目前<b>不存在</b>。系统仓里没有 <code class="inline-code">decisionsAt</code>、没有 WASM 调用，页面上的双规则判定与风险分由 <code class="inline-code">evaluateFlood</code> 用 mock 读数现算。也就是说，链条在「模型输出 → 页面」这一段仍是断开的。</div>
+
+  <h3 class="g">6.3 输出字段 → 页面元素落点</h3>
+  <div class="tw"><table class="compact">
+    <thead><tr><th style="width:190px">模型 JSON 路径</th><th style="width:150px">目标页面</th><th>渲染位置</th></tr></thead>
+    <tbody>
+      <tr><td class="f">flood.level / label</td><td>山洪预警</td><td>预警等级 pill、顶部横幅配色（蓝 / 黄 / 橙 / 红）</td></tr>
+      <tr><td class="f">flood.peak_time / onset_time</td><td>山洪预警</td><td>「预计峰值 / 起涨时刻」与影响区信息</td></tr>
+      <tr><td class="f">flood.drivers / thresholds</td><td>山洪预警</td><td>研判依据卡片（坡度、土壤湿度、临界雨量来源）</td></tr>
+      <tr><td class="f">camping.score / verdict</td><td>露营助手</td><td>舒适度评分环与结论文案；首页功能卡短文案</td></tr>
+      <tr><td class="f">camping.veto / reasons</td><td>露营助手</td><td>安全提示（硬否决原因）与装备清单的生成依据</td></tr>
+      <tr><td class="f">camping.window</td><td>露营助手</td><td>连续适宜窗口条</td></tr>
+      <tr><td class="f">fishing.score / best_time</td><td>钓鱼窗口 / 看板</td><td>评分环、状态 pill、首页功能卡三处保持一致</td></tr>
+      <tr><td class="f">fishing.windows</td><td>钓鱼窗口</td><td>六段时段窗口列表（优 / 良 / 一般 / 较差）</td></tr>
+      <tr><td class="f">actions[]</td><td>各功能页</td><td>避险动作、装备建议、收竿提醒等可执行项</td></tr>
+      <tr><td class="f">meta.confidence / data_source</td><td>全局</td><td>置信度与数据来源标注；合成数据必须提示</td></tr>
+      <tr><td class="f">delta / baseline</td><td>抵达后各页</td><td>「实况修正了什么」的同屏对比</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="note ok"><span class="lbl">设计上的好处</span>因为输出已是结构化结论，页面不需要内置阈值或评分逻辑：切换钓点只换输入、切换目的地只换坐标、两阶段共用同一渲染器。这正是 PPT 第 3 页「切换钓点只重算输入，不重写评分规则」与第 5 页「页面直接消费」的含义。</div>
+</section>
+
+<!-- ========== 08 ========== -->
+<section id="s7">
+  <div class="sec-head">
+    <div class="sec-num">08</div>
+    <div><h2>落地状态与口径差异</h2><p>把「已实现」与「规划态」分开，并列出接入模型前必须解决的口径不一致。</p></div>
+  </div>
+
+  <div class="split">
+    <div class="box ok">
+      <h4><span class="tag done">已落地</span> 代码可查</h4>
+      <ul>
+        <li>契约 1.0.0 双仓逐字镜像，<code class="inline-code">npm run check:contract</code> 可验漂移</li>
+        <li><code class="inline-code">Weather.readDecisionSeries</code>：16 字段、UTC、原始单位、缺字段抛错</li>
+        <li><code class="inline-code">Sensor.toModelRow</code>：8 列映射、null 保留、+08:00</li>
+        <li>5 个页面 + 5 个 API stub + <code class="inline-code">domain/*</code> 纯函数 + 65 例单测</li>
+        <li>首页实况与逐时预报、露营到达天气已接真实 Open-Meteo，双通道降级</li>
+        <li>模型仓 Python 参考实现：<code class="inline-code">predict / correct</code>、三类结论、可解释字段</li>
+        <li>构建产物纯静态可离线，CSP 注入、App Shell 一致性校验</li>
+      </ul>
+    </div>
+    <div class="box plan">
+      <h4><span class="tag plan">规划态</span> PPT / 路线图</h4>
+      <ul>
+        <li><b>Rust core → WASM</b>，strip 后随 <code class="inline-code">dist</code> 打包（约 0.5–1.5 MB）</li>
+        <li><b>golden 样本</b>：Python ↔ Rust 逐字段对齐</li>
+        <li><code class="inline-code">decisionsAt</code> 组合函数：缓存 / 降级 / 事件留痕</li>
+        <li>页面切换为消费模型结果（README：<b>当前页面尚未消费</b>）</li>
+        <li>真实 5 传感器序列（Capacitor CAN / OBD / 车机 SDK 插件）</li>
+        <li>Capacitor 打包 Android（横屏、沉浸式、keep-awake）</li>
+        <li>看板「可行车性评分」、暴雨页「雨量等级 / 趋势 / 置信度」等扩展输出</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3 class="a">7.1 必须正视的五处口径差异</h3>
+  <div class="tw"><table>
+    <thead><tr><th style="width:110px">主题</th><th style="width:250px">PPT / 前端现状</th><th style="width:250px">模型仓实现</th><th>需要处理</th></tr></thead>
+    <tbody>
+      <tr><td><strong>山洪等级</strong></td><td>蓝 / 黄 / 橙 / 红四级 + 风险分 0–100 + 双规则命中；<code class="inline-code">evaluateFlood</code> 用 19 + 45·传感占比 + 24·预报占比算分</td><td><code class="inline-code">flood.level</code> 1–5 级、<code class="inline-code">prob[5]</code>、<code class="inline-code">score_ratio</code>，无风险分、无双规则布尔</td><td><span class="tag gap">映射层</span> 定义 1–5 级 → 四色、补齐风险分与双规则命中标记，或改造模型输出</td></tr>
+      <tr><td><strong>钓鱼评分</strong></td><td>「气压 60% + 风速 40%」；实际 <code class="inline-code">fishingScore</code> 是 60 基准分 + 气压 20 + 趋势 14 − 风损 12 − 阵风损 8</td><td><code class="inline-code">0.40·weather + 0.55·Solunar + 0.05·低光</code>，其中 weather 内气压 0.25、风速 0.15；还含水温、云量、月相</td><td><span class="tag gap">最需统一</span> 两套分数不可互换。需选定唯一口径，否则切换模型后同页分数会跳变</td></tr>
+      <tr><td><strong>看板 / 暴雨页输出</strong></td><td>可行车性评分、雨量等级、趋势、置信度</td><td>输出契约只有 <code class="inline-code">meta / flood / camping / fishing / actions</code>，<b>没有这些键</b></td><td><span class="tag gap">扩展契约</span> 要么在模型侧新增结论类型，要么保留前端 <code class="inline-code">domain</code> 规则并明确边界</td></tr>
+      <tr><td><strong>露营装备 / 钓位饵料</strong></td><td>装备清单、扎营安全、钓位、饵料建议由 <code class="inline-code">readArrivalBrief</code> / mock 文案提供</td><td><code class="inline-code">camping</code> 只给 score / verdict / veto / window / reasons；<code class="inline-code">fishing</code> 只给 score / windows / drivers</td><td><span class="tag gap">文案归属</span> 明确哪些由模型 <code class="inline-code">actions</code> 生成、哪些仍是运营文案，避免双份结论打架</td></tr>
+      <tr><td><strong>数据新鲜度</strong></td><td>PPT 写通用字段 <code class="inline-code">data_age</code></td><td>实际是 <code class="inline-code">meta.data_source</code> + <code class="inline-code">meta.needs_recheck_before</code>，无 <code class="inline-code">data_age</code></td><td><span class="tag gap">补字段</span> 映射层推算 <code class="inline-code">data_age</code>，或修订设计口径</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="note alert"><span class="lbl">结论</span>「契约已对齐」指的是<b>输入字段与参数</b>，不等于「输出结论已对齐」。当前可以并行推进两侧开发而不用担心供数错位，但<b>在页面切换为消费模型结果之前，必须先定义输出映射层并统一评分口径</b>，否则会出现同一页面两套分数、两套等级。</div>
+
+  <h3 class="p">7.2 建议的补齐顺序</h3>
+  <div class="steps" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+    <div class="step"><div class="no">STEP 1</div><b>定义输出映射层</b><span><code class="inline-code">decisionsAt</code>：level→四色、补风险分与双规则标记、统一 actions 归属</span></div>
+    <div class="step"><div class="no">STEP 2</div><b>统一评分口径</b><span>钓鱼权重二选一；明确看板 / 暴雨页结论由谁产出</span></div>
+    <div class="step"><div class="no">STEP 3</div><b>扩展契约版本</b><span>新增输出键后递增 <code class="inline-code">schemaVersion</code>，同步镜像与单测</span></div>
+    <div class="step"><div class="no">STEP 4</div><b>WASM + golden + 页面切换</b><span>Rust 核心逐字段对齐、随 dist 打包、Capacitor 插件接真实传感</span></div>
+  </div>
+  <p class="small muted">注：契约 <code class="inline-code">schemaVersion</code> 的语义是「字段、单位或语义发生不兼容变化时递增」，因此第 3 步必须伴随版本升级，而不是原地加字段。</p>
+</section>
+
+<!-- ========== 09 ========== -->
+<section id="s8">
+  <div class="sec-head">
+    <div class="sec-num">09</div>
+    <div><h2>附录 · 文件索引与术语</h2><p>便于继续核对原文。</p></div>
+  </div>
+
+  <h3>8.1 关键文件索引</h3>
+  <div class="tw"><table class="compact">
+    <thead><tr><th style="width:110px">仓</th><th style="width:280px">路径</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><strong>模型仓</strong></td><td class="f">carweather/contract.py</td><td>契约唯一真源，<code class="inline-code">--out</code> / <code class="inline-code">--check</code></td></tr>
+      <tr><td>模型仓</td><td class="f">contract.json</td><td>生成的机读契约（schemaVersion 1.0.0）</td></tr>
+      <tr><td>模型仓</td><td class="f">carweather/physics.py</td><td>UTCI / Ineichen 晴空 / 大气质量 / SCS-CN，模块头注明移植来源与许可</td></tr>
+      <tr><td>模型仓</td><td class="f">carweather/astro.py</td><td>NOAA 太阳、Meeus 月球、GMST / LST、Solunar 窗口与缓存</td></tr>
+      <tr><td>模型仓</td><td class="f">carweather/_utci_table.py</td><td>210 项 UTCI 系数表，自动生成、勿手工编辑</td></tr>
+      <tr><td>模型仓</td><td class="f">carweather/sources.py</td><td>Open-Meteo 三端点、缓存、合成降级、9 点高程坡度、ERA5 分位阈值</td></tr>
+      <tr><td>模型仓</td><td class="f">samples/sensor_parked.csv</td><td>100 分钟驻车样例，含噪声与 +0.6℃ 系统偏差</td></tr>
+      <tr><td>模型仓</td><td class="f">carweather/models.py</td><td>山洪 / 露营 / 钓鱼三模型，无 IO 纯函数</td></tr>
+      <tr><td>模型仓</td><td class="f">carweather/pipeline.py</td><td>predict / correct 两段式编排、观测聚合与 OI 同化</td></tr>
+      <tr><td>模型仓</td><td class="f">README.md</td><td>算法细则、输出 JSON 契约、性能与验证数据</td></tr>
+      <tr><td><strong>系统仓</strong></td><td class="f">src/config/model-contract.json</td><td>前端契约镜像（逐字同步）</td></tr>
+      <tr><td>系统仓</td><td class="f">src/adapters/weather.js</td><td><code class="inline-code">readSeries</code> 展示序列 / <code class="inline-code">readDecisionSeries</code> 决策序列</td></tr>
+      <tr><td>系统仓</td><td class="f">src/adapters/sensor.js</td><td><code class="inline-code">toModelRow</code> 契约行映射</td></tr>
+      <tr><td>系统仓</td><td class="f">src/api/api.js</td><td>5 个接口 stub，签名即未来真实接口</td></tr>
+      <tr><td>系统仓</td><td class="f">src/domain/*.js</td><td>雨量 / 暴雨 / 山洪 / 钓鱼 / 展示口径纯函数</td></tr>
+      <tr><td>系统仓</td><td class="f">scripts/check-model-contract.mjs</td><td><code class="inline-code">npm run check:contract</code> 跨仓漂移校验</td></tr>
+      <tr><td>系统仓</td><td class="f">tests/model.contract.test.js</td><td>契约字段、单位、UTC、null、缺字段抛错单测</td></tr>
+      <tr><td>系统仓</td><td class="f">README.md</td><td>页面、分层约束、天气接入、模型契约与后续规划</td></tr>
+      <tr><td>演示</td><td class="f">车载气象监测系统-trae-1111.pptx</td><td>第 4 / 5 页模型 I/O 与系统关系；第 6–10 页各页「模型参与」</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 class="g">8.2 术语速查</h3>
+  <dl class="kv">
+    <dt>OI 同化</dt><dd>Optimal Interpolation，单点最优插值。<code class="inline-code">X = X_fcst + w·(X_obs − X_fcst)</code>，权重 0.4–0.75 随 QC 标记递减。</dd>
+    <dt>UTCI</dt><dd>Universal Thermal Climate Index，通用热气候指数。本模型用 210 项六阶多项式精确实现，用于露营体感与硬否决。</dd>
+    <dt>Solunar</dt><dd>日月位置驱动的鱼类活动窗口理论；月中天 / 下中天 / 月出月落 ±1h 构成主次窗口。</dd>
+    <dt>SCS-CN</dt><dd>USDA NRCS 径流曲线数法；在山洪中只作 0.9–1.3 限幅的修正项。</dd>
+    <dt>临界雨量</dt><dd>本地化的致灾雨量阈值，取 ERA5 近 365 天逐时降水的 98/98/98/95 分位并与经验下限取大。</dd>
+    <dt>Tmrt</dt><dd>平均辐射温度。模型无长波辐射计，用经验近似：有日照 <code class="inline-code">Ta + 0.02·G</code>，无日照 <code class="inline-code">Ta − 2(1 − 云量)</code>，源码注释明确标注为近似。</dd>
+    <dt>Linke 浑浊度</dt><dd>晴空辐照模型的关键大气参数。正式应查 SoDa 月平均格点数据（约 20 MB），车机不携带，改用气候代理，对 GHI 影响 &lt; 4%。</dd>
+    <dt>golden 样本</dt><dd>一组固定输入及其期望输出，用于 Python 参考实现与 Rust/WASM 核心逐字段对齐（规划态）。</dd>
+    <dt>契约镜像</dt><dd>前端仓保存的模型契约副本，由 <code class="inline-code">check:contract</code> 保证与真源一致。</dd>
+    <dt>decisionsAt</dt><dd>PPT 规划中的接口层组合函数：按时刻取模型结论、做缓存 / 降级 / 事件留痕，供页面消费（当前未实现）。</dd>
+  </dl>
+
+  <div class="note info" style="margin-top:24px"><span class="lbl">资料口径</span>本文所有字段名、单位、量程与参数取自 <code class="inline-code">car_weather_model/contract.json</code> 与 <code class="inline-code">carweather/contract.py</code>；页面功能与「模型参与」取自演示文稿第 6–10 页；落地状态取自系统仓 <code class="inline-code">README.md</code>、<code class="inline-code">api/api.js</code>、<code class="inline-code">domain/*</code> 与 <code class="inline-code">package.json</code>。凡 PPT 设想与代码实现不一致处，已在第 8 章明确列出，未作合并或美化。</div>
+</section>
+
+</main>
+</div>
+
+<footer>
+  <div class="wrap">
+    <div class="src"><b>车载气象监测系统 · 技术说明</b><br>
+      气象模型输入 / 输出 / 契约与系统功能对应关系 · 整理于 2026-11-11<br>
+      来源：car_weather_model（Python 参考实现）、car-weather-system（Vite MPA 原型）、项目演示文稿 10 页</div>
+    <div class="src" style="text-align:right"><b>阅读提示</b><br>
+      <span class="tag done">已落地</span> 代码可查 &nbsp; <span class="tag plan">规划态</span> 设计口径<br>
+      <span class="tag gap">口径差异</span> 接入前须统一<br>
+      本页为自包含 HTML，无外部依赖，可离线打开与打印</div>
+  </div>
+</footer>
+
+<div class="totop" id="totop" title="回到顶部">↑</div>
+
+<script>
+(function(){
+  var links = Array.prototype.slice.call(document.querySelectorAll('.toc a, .nav a[href^="#"]'));
+  var secs  = Array.prototype.slice.call(document.querySelectorAll('section[id]'));
+  var top   = document.getElementById('totop');
+  function sync(){
+    var y = window.scrollY + 120, cur = secs[0];
+    secs.forEach(function(s){ if(s.offsetTop <= y) cur = s; });
+    links.forEach(function(a){
+      var on = a.getAttribute('href') === '#' + cur.id;
+      if(on) a.classList.add('active'); else a.classList.remove('active');
+    });
+    if(window.scrollY > 420) top.classList.add('show'); else top.classList.remove('show');
+  }
+  window.addEventListener('scroll', sync, {passive:true});
+  window.addEventListener('resize', sync);
+  top.addEventListener('click', function(){ window.scrollTo({top:0,behavior:'smooth'}); });
+  sync();
+})();
+</script>
+</body>
+</html>
